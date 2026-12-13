@@ -20,13 +20,18 @@ jobs:
       - uses: gradle/actions/setup-gradle@v4
         with:
           gradle-version: 9.6.0
-      - name: Build (retries if a download is rate-limited)
+      - name: Build (retries only if a download is rate-limited)
         working-directory: swift263
         run: |
+          set -o pipefail
           for i in 1 2 3 4; do
-            if gradle build; then exit 0; fi
-            echo "Attempt $i failed, retrying in 45s..."
-            sleep 45
+            if gradle build 2>&1 | tee build.log; then exit 0; fi
+            if grep -qE "Too Many Requests|Could not GET|Could not resolve" build.log; then
+              echo "Download problem on attempt $i, retrying in 45s..."
+              sleep 45
+            else
+              exit 1
+            fi
           done
           exit 1
       - uses: actions/upload-artifact@v4
